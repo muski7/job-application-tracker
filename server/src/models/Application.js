@@ -34,8 +34,19 @@ const applicationSchema = new mongoose.Schema(
       trim: true,
       default: "",
       validate: {
-        validator: (v) => v === "" || /^https?:\/\/.+/.test(v),
-        message: "Job URL must start with http:// or https://",
+        validator: (v) => {
+          if (v === "") return true;
+          try {
+            const parsed = new URL(v);
+            return (
+              (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+              Boolean(parsed.hostname)
+            );
+          } catch {
+            return false;
+          }
+        },
+        message: "Job URL must be a valid http:// or https:// URL",
       },
     },
     appliedDate: {
@@ -45,6 +56,18 @@ const applicationSchema = new mongoose.Schema(
     followUpDate: {
       type: Date,
       default: null,
+      validate: {
+        validator: function (v) {
+          if (!v) return true;
+          const applied =
+            typeof this.getUpdate === "function"
+              ? this.getUpdate().appliedDate || this.getUpdate().$set?.appliedDate
+              : this.appliedDate;
+          if (!applied) return true;
+          return v >= new Date(applied);
+        },
+        message: "Follow-up date cannot be before applied date",
+      },
     },
     notes: {
       type: String,
@@ -55,5 +78,11 @@ const applicationSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Indexes for faster filtering, searching, and sorting
+applicationSchema.index({ status: 1 });
+applicationSchema.index({ company: 1 });
+applicationSchema.index({ role: 1 });
+applicationSchema.index({ createdAt: -1 });
 
 export default mongoose.model("Application", applicationSchema);
